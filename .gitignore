@@ -1,0 +1,26 @@
+# Ignore PDF data
+data/
+!data/.gitkeep
+
+# Ignore vector database
+vector_db/
+!vector_db/.gitkeep
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environments
+venv/
+.venv/
+env/
+conda_env/
+
+# Streamlit artifacts
+.streamlit/
+
+# MacOS junk
+.DS_Store
+
+# VSCode settings
+.vscode/
