@@ -10,34 +10,66 @@ from core import (
     build_summary_prompt,
 )
 
-# Use this to load once to not cause lag. This way it is loaded once, then saved and called when necessary.
 @st.cache_resource
 def load_model():
+    """
+    Load the SentenceTransformer embedding model ONCE.
+
+    Streamlit re-runs the entire script every time a user interacts with the UI.  
+    Without caching, we would reload the model on every button click which is very slow.
+
+    @st.cache_resource ensures that the model is only loaded a single time,
+    and stays in memory between interactions.
+    """
     return SentenceTransformer("all-MiniLM-L6-v2")
 
 @st.cache_resource
 def load_collection():
+    """
+    Load or create the ChromaDB collection only once.
+    """
     return get_chroma_collection()
 
 def call_llm(prompt: str, model_name: str = "llama3.2:1b"):
+    """
+    Send a prompt to a local LLM via the Ollama CLI.
+    """
     result = subprocess.run(
-        ["ollama", "run", model_name],
-        input=prompt,
-        text=True,
-        capture_output=True,
+        ["ollama", "run", model_name], # CLI command: ollama run <model_name>
+        input=prompt, # Prompt fed to stdin
+        text=True, # Treat input/output as text, not bytes
+        capture_output=True, # Capture stdout and stderr for processing
     )
     if result.returncode != 0:
         return f"Error from Ollama:\n{result.stderr[:500]}"
-    
+    # Return only the model's text output
     return result.stdout.strip()
 
 def main():
-    st.set_page_config(page_title="StudyCoach AI", page_icon="📚")
+    """
+    Main for StudyCoach AI web app.
+
+    Provides a UI for:
+    - Q&A (ask questions about your PDFs)
+    - Quiz generation
+    - Topic summarization
+
+    Workflow:
+    1. User selects mode + number of chunks
+    2. User enters a question/topic
+    3. Retrieve relevant text chunks using vector search
+    4. Build a prompt tailored to the selected mode
+    5. Send prompt to an LLM (Ollama)
+    6. Display answer + sources used
+    """
+    # Basic page setup
+    st.set_page_config(page_title="StudyCoach AI")
     st.title("StudyCoach AI")
     st.write(
-        "Ask questions, generate quizzes, or request summaries based on your ingested study PDFs."
+        "Ask questions, generate quizzes or request summaries based on your study PDFs."
     )
 
+    # Sidebar controls
     st.sidebar.header("Settings")
     mode = st.sidebar.radio(
         "Mode",
@@ -46,6 +78,7 @@ def main():
         help="Choose what you want StudyCoach AI to do",
     )
 
+    # How many document chunks to retrieve for context
     n_results = st.sidebar.slider(
         "Number of chunks to retrieve",
         min_value=2,
@@ -61,6 +94,7 @@ def main():
 
     st.write("Ask a question or type a topic")
 
+    # Determine placeholder & button label according to mode
     if mode == "Q&A":
         placeholder = "e.g. Explain gradient descent."
         button_label = "Get Answer"
@@ -77,7 +111,9 @@ def main():
         height=100,
     )
 
+    # Main action button
     if st.button(button_label):
+        # Prevent empty input
         if not user_input.strip():
             st.warning("Please type a question or topic first.")
             return

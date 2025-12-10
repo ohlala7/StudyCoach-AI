@@ -2,35 +2,79 @@ from sentence_transformers import SentenceTransformer
 import chromadb
 from pathlib import Path
 
+# Directory where ChromaDB will store its files
 DB_DIR = "vector_db"
+# Name of the ChromaDB collection that will store all study chunks
 COLLECTION_NAME = "study_docs"
 
 def get_chroma_collection():
+    """
+    Connect to, or create, the persistent ChromaDB collection.
+
+    Returns a ChromaDB collectionDB collection object that stores:
+        - text chunks
+        - embeddings
+        - metadata (PDF name + chunk index)
+    """
     client = chromadb.PersistentClient(path=DB_DIR)
     collection = client.get_or_create_collection(COLLECTION_NAME)
     return collection
 
 def load_embed_model():
+    """
+    Load the sentence-transformer embedding model.
+
+    all-MiniLM-L6-v2:
+    - Lightweight
+    - Fast to run locally
+    - High enough quality for academic text similarity
+    """
     return SentenceTransformer("all-MiniLM-L6-v2")
 
 def embed_text(model, text: str):
+    """
+    Convert a text string into a vector embedding.
+
+    Notes:
+        `encode()` normally accepts a list of strings.
+        We pass `[text]` and then take the first vector.
+    """
     return model.encode([text]).tolist()[0]
 
 def retrieve_relevant_chunks(model, query: str, collection, n_results=4):
+    """
+    Perform vector similarity search to retrieve the top n relevant document chunks.
+
+    Workflow:
+        1. Embed the user's query.
+        2. Query ChromaDB for the closest stored chunk embeddings.
+        3. Return text + associated metadata.
+    """
     query_embedding = embed_text(model, query)
     results = collection.query(
         query_embeddings=[query_embedding],
         n_results=n_results,
     )
+    # Chroma returns lists inside lists. We extract the first batch.
     docs = results["documents"][0]
     metadatas = results["metadatas"][0]
     return docs, metadatas
 
 def build_context_string(docs, metadatas):
+    """
+    Build a single context block from multiple retrieved chunks.
+
+    Each chunk is prefixed with:
+        [From <filename>, chunk <index>]
+
+    The chunks are separated with:
+        "\n\n-----\n\n"
+    """
     parts = []
     for d, m in zip(docs, metadatas):
         header = f"[From {m['source']}, chunk {m['index']}]\n"
         parts.append(header + d)
+    # Join all parts with separators so the LLM can clearly differentiate chunks
     context = "\n\n-----\n\n".join(parts)
     return context
 
